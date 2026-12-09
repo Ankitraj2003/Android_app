@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>ETo & ETc Forecasting Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#f3f6f9;color:#17202a}.container{max-width:1400px;margin:28px auto;padding:0 18px}.header,.card{background:#fff;border-radius:14px;padding:22px;margin-bottom:18px;box-shadow:0 3px 14px rgba(0,0,0,.08)}.header{background:#1f4e78;color:#fff}.header h1{margin:0 0 7px}.form-grid{display:grid;grid-template-columns:1.3fr 1fr 1.2fr 1.1fr auto;gap:14px;align-items:end}label{display:block;font-weight:bold;margin-bottom:7px}input,select{width:100%;padding:11px;border:1px solid #b9c3cc;border-radius:8px;font-size:15px;background:#fff}button,.download{border:0;padding:11px 17px;border-radius:8px;font-size:15px;cursor:pointer;text-decoration:none;display:inline-block}button{background:#1f4e78;color:white}button:disabled{opacity:.6;cursor:wait}.download{background:#2e7d32;color:white;margin-top:12px}.status{margin-top:13px;padding:11px;border-radius:8px}.error{background:#fdecea;color:#b71c1c}.success{background:#eaf6ec;color:#1b5e20}.info{background:#eef5fb;color:#174a70}.summary{display:grid;grid-template-columns:repeat(5,1fr);gap:11px;margin:15px 0}.metric{background:#f6f8fa;padding:14px;border-radius:10px;border:1px solid #e4e8ec}.metric span{display:block;font-size:12px;color:#667;margin-bottom:5px}.metric strong{font-size:17px}.chart-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.chart-card{background:#fff;border:1px solid #e3e8ed;border-radius:12px;padding:15px;height:350px}.chart-card h3{margin:0 0 8px;font-size:16px}.chart-wrap{height:285px}.table-wrapper{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:1100px}th,td{padding:9px;border-bottom:1px solid #ddd;text-align:center}th{background:#d9eaf7}.hidden{display:none}.badge{display:inline-block;padding:5px 9px;border-radius:20px;background:#e8f0f8;font-weight:bold}.section-title{display:flex;justify-content:space-between;align-items:center;gap:10px}.source{font-size:12px;color:#667}.scroll-box{max-height:120px;overflow-y:auto;border:1px solid #d0d7de;border-radius:8px;padding:8px}.formula{background:#f7f7f7;padding:12px;border-radius:8px;margin-top:10px;font-family:monospace;overflow:auto}.comparison-note{background:#fff8e1;border-left:4px solid #f0ad00;padding:10px;margin:10px 0}@media(max-width:1000px){.form-grid{grid-template-columns:1fr 1fr}.summary{grid-template-columns:1fr 1fr 1fr}.chart-grid{grid-template-columns:1fr}}@media(max-width:650px){.form-grid{grid-template-columns:1fr}.summary{grid-template-columns:1fr 1fr}.chart-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body><div class="container">
+<div class="header"><h1>Crop ET & Irrigation Requirements Forecasting Dashboard</h1><p>7-day reference evapotranspiration and crop evapotranspiration forecasting using Hargreaves–Samani and FAO-56 Penman–Monteith.</p></div>
+
+<div class="card"><h2>Forecast Inputs</h2>
+<div class="form-grid">
+<div><label for="locationMode">Location Input</label><select id="locationMode" onchange="toggleLocationInputs()"><option value="name">Location Name</option><option value="coordinates">Latitude & Longitude</option></select></div>
+<div id="locationNameBox"><label for="location">Location</label><input id="location" type="text" placeholder="Example: Ropar"></div>
+<div id="coordinatesBox" class="hidden"><label>Coordinates</label><div style="display:flex;gap:8px"><input id="latitude" type="number" step="any" placeholder="Latitude"><input id="longitude" type="number" step="any" placeholder="Longitude"></div></div>
+<div><label for="startDate">Forecast Start Date</label><input id="startDate" type="date"></div>
+<div><label for="method">ETo Calculation Method</label><select id="method"><option value="hargreaves-samani">Hargreaves-Samani</option><option value="penman-monteith">FAO-56 Penman-Monteith</option></select></div>
+<div><label for="rsArea">Solar Radiation Area</label><select id="rsArea"><option value="interior">Interior — K<sub>Rs</sub> = 0.16</option><option value="coastal">Coastal — K<sub>Rs</sub> = 0.19</option></select></div>
+<div><button id="runButton" onclick="runForecast()">Execute ETo Forecast</button></div>
+</div><div id="methodNote" class="status info"></div><div id="status"></div></div>
+
+<div id="resultCard" class="hidden">
+<div class="card"><div class="section-title"><h2>7-Day ETo Forecast Summary</h2><span id="etoBadge" class="badge">-</span></div>
+<div class="summary">
+<div class="metric"><span>Location</span><strong id="resolvedLocation">-</strong></div><div class="metric"><span>Coordinates</span><strong id="coordinates">-</strong></div><div class="metric"><span>Elevation</span><strong id="elevation">-</strong></div><div class="metric"><span>Average ETo</span><strong id="etoAvg">-</strong></div><div class="metric"><span>Maximum ETo</span><strong id="etoMax">-</strong></div><div class="metric"><span>Minimum ETo</span><strong id="etoMin">-</strong></div>
+</div><div class="summary">
+<div class="metric"><span>Total 7-Day Rainfall</span><strong id="rainTotal">-</strong></div><div class="metric"><span>Average Rainfall</span><strong id="rainAvg">-</strong></div><div class="metric"><span>Maximum Rainfall</span><strong id="rainMax">-</strong></div><div class="metric"><span>Maximum Rainfall Day</span><strong id="rainMaxDay">-</strong></div><div class="metric"><span>Rainfall Unit</span><strong>mm</strong></div>
+</div><div class="summary">
+<div class="metric"><span>Maximum ETo Day</span><strong id="etoMaxDay">-</strong></div><div class="metric"><span>Minimum ETo Day</span><strong id="etoMinDay">-</strong></div><div class="metric"><span>Total 7-Day ETo</span><strong id="etoTotal">-</strong></div><div class="metric"><span>Country</span><strong id="country">-</strong></div><div class="metric"><span>Timezone</span><strong id="timezone">-</strong></div>
+</div><a id="downloadButton" class="download" href="#">Download ETo Excel Report</a></div>
+
+<div class="card"><h2>ETo Dashboard</h2><div class="chart-grid">
+<div class="chart-card"><h3>7-Day ETo Comparison</h3><div class="chart-wrap"><canvas id="etoComparisonChart"></canvas></div></div>
+<div class="chart-card"><h3>Tmax and Tmin</h3><div class="chart-wrap"><canvas id="temperatureChart"></canvas></div></div>
+<div class="chart-card"><h3>7-Day Rainfall Forecast</h3><div class="chart-wrap"><canvas id="rainfallChart"></canvas></div></div>
+<div class="chart-card"><h3>Rainfall vs ETo</h3><div class="chart-wrap"><canvas id="rainfallEtoChart"></canvas></div></div>
+</div><div class="comparison-note">Both ETo equations are calculated for every forecast day. The selected method is shown as the primary ETo value; the comparison plot lets you inspect the difference between Hargreaves–Samani and FAO-56 Penman–Monteith.</div></div>
+
+<div class="card"><h2>Daily ETo Values</h2><div class="table-wrapper"><table><thead><tr><th>Date</th><th>DOY</th><th>Tmax °C</th><th>Tmin °C</th><th>Tmean °C</th><th>RHmean %</th><th>ea (kPa)</th><th>Wind 2m m/s</th><th>Rs (calculated)</th><th>Pressure kPa</th><th>Ra</th><th>HS ETo</th><th>FAO-56 PM ETo</th><th>Selected ETo</th><th>Rainfall mm</th><th>Rainfall cm</th></tr></thead><tbody id="forecastBody"></tbody></table></div></div>
+</div>
+
+<div class="card"><h2>Crop ETc & Soil Water Balance Inputs</h2><div class="form-grid">
+<div><label for="crop">Crop (from RD_Df_Kc)</label><select id="crop" size="4"></select></div>
+<div><label for="sowingDate">Date of Sowing</label><input id="sowingDate" type="date"></div>
+<div><label for="etcStartDate">ET Forecast From</label><input id="etcStartDate" type="date"></div>
+<div><button id="etcButton" onclick="runETc()">Execute ETc Forecast</button></div>
+</div>
+<div class="form-grid" style="margin-top:14px">
+
+    <!-- Root-zone Depth -->
+    <div class="form-group">
+        <label for="rootDepth">Soil Domain Depth</label>
+        <input
+            id="rootDepth"
+            type="number"
+            min="0.1"
+            step="0.1"
+            placeholder="e.g. 60"
+        >
+    </div>
+
+    <!-- Sensor Depths -->
+    <div class="form-group">
+        <label for="sensorDepths">Sensor Depths (cm)</label>
+        <input
+            id="sensorDepths"
+            type="text"
+            placeholder="e.g. 10,25,45,60"
+        >
+    </div>
+
+    <!-- VMC at Sensors -->
+    <div class="form-group">
+        <label for="vmc">VMC at Sensors (%)</label>
+        <input
+            id="vmc"
+            type="text"
+            placeholder="e.g. 18,20,22,24"
+        >
+    </div>
+
+    <!-- Soil Type -->
+    <div class="form-group">
+        <label for="soilType">Soil Type</label>
+        <select id="soilType">
+            <option value="">Select soil type</option>
+        </select>
+    </div>
+
+</div>
+
+
+<!-- Water Balance -->
+<div class="form-section" style="margin-top:14px">
+
+    <label>Water Balance</label>
+
+    <div class="status info" style="margin:2px; white-space:nowrap; width:100%; box-sizing:border-box;">
+        ΔS = P − ETc
+        &nbsp; | &nbsp;
+        Sraw = S₀ + ΔS
+        &nbsp; | &nbsp;
+        S₁ = min(Sfc, Sraw)
+        &nbsp; | &nbsp;
+        DF = clamp(DF + 0.04 × (5 − ETc), 0.1, 0.8)
+        &nbsp; | &nbsp;
+        Smin = Sfc − [(Sfc − Spwp) × DF]
+    </div>
+
+</div>
+
+
+<!-- Model / Calculation Information -->
+<div class="source" style="margin-top:10px">
+
+    FC and PWP are loaded from <strong>thetaFC_WP.xlsx</strong>.
+
+    Sfc(day) = 10 × FC × daily crop root depth(cm);
+
+    Spwp(day) = 10 × PWP × daily crop root depth(cm);
+
+    DF(day) = clamp(DF + 0.04 × (5 − ETc), 0.1, 0.8);
+
+    Smin(day) = Sfc − [(Sfc − Spwp) × DF(day)].
+
+    Water above Sfc is reported as excess runoff/drainage.
+
+    Water below the new Smin threshold is reported as soil-water deficit;
+    it is not artificially added to storage.
+
+    The model does not claim to separate surface runoff from deep drainage
+    without additional infiltration/runoff data.
+
+</div>
+
+
+<!-- Crop Information -->
+<div id="cropInfo" class="status info" style="margin-top:10px"></div>
+
+
+<!-- ETc Status -->
+<div id="etcStatus" style="margin-top:10px"></div>
+
+<div id="etcCard" class="hidden">
+<div class="card"><div class="section-title"><h2>7-Day ETc Forecast Summary</h2><span id="etcBadge" class="badge">-</span></div>
+<div class="summary">
+<div class="metric"><span>Location</span><strong id="etcLocation">-</strong></div><div class="metric"><span>Coordinates</span><strong id="etcCoordinates">-</strong></div><div class="metric"><span>Elevation</span><strong id="etcElevation">-</strong></div><div class="metric"><span>Crop</span><strong id="etcCrop">-</strong></div><div class="metric"><span>Sowing Date</span><strong id="etcSowing">-</strong></div><div class="metric"><span>Forecast From</span><strong id="etcStart">-</strong></div><div class="metric"><span>Avg Max Root Depth</span><strong id="etcMaxRoot">-</strong></div>
+</div><div class="summary">
+<div class="metric"><span>Average ETc</span><strong id="etcAvg">-</strong></div><div class="metric"><span>Maximum ETc</span><strong id="etcMax">-</strong></div><div class="metric"><span>Minimum ETc</span><strong id="etcMin">-</strong></div><div class="metric"><span>Maximum ETc Day</span><strong id="etcMaxDay">-</strong></div><div class="metric"><span>Minimum ETc Day</span><strong id="etcMinDay">-</strong></div>
+</div><div class="summary">
+<div class="metric"><span>Total 7-Day ETc</span><strong id="etcTotal">-</strong></div><div class="metric"><span>ETo Method</span><strong id="etcMethod">-</strong></div><div class="metric"><span>Kc Source</span><strong id="etcKcSource">-</strong></div><div class="metric"><span>Country</span><strong id="etcCountry">-</strong></div><div class="metric"><span>Timezone</span><strong id="etcTimezone">-</strong></div>
+</div>
+<div id="storageSummary" class="summary hidden">
+<div class="metric"><span>Soil Type</span><strong id="storageSoil">-</strong></div><div class="metric"><span>Field Capacity</span><strong id="storageFC">-</strong></div><div class="metric"><span>Spwp (PWP)</span><strong id="storagePWP">-</strong></div><div class="metric"><span>Initial Storage S₀</span><strong id="storageInitial">-</strong></div><div class="metric"><span>Final Storage S₇</span><strong id="storageFinal">-</strong></div><div class="metric"><span>Total ΔS</span><strong id="storageDelta">-</strong></div><div class="metric"><span>S₀ Root Depth</span><strong id="storageRoot">-</strong></div><div class="metric"><span>Sfc (Field Capacity)</span><strong id="storageSfc">-</strong></div><div class="metric"><span>Spwp (PWP)</span><strong id="storageSpwp">-</strong></div><div class="metric"><span>DF (Table)</span><strong id="storageDF">-</strong></div><div class="metric"><span>DF (Adjusted, daily)</span><strong id="storageDFAdjusted">-</strong></div><div class="metric"><span>S Threshold</span><strong id="storageSmin">-</strong></div><div class="metric"><span>Total Excess</span><strong id="storageExcess">-</strong></div><div class="metric"><span>Total Deficit</span><strong id="storageDeficit">-</strong></div><div class="metric"><span>Capacity Adjustment</span><strong id="storageCapacityAdjustment">-</strong></div>
+</div><a id="etcDownload" class="download" href="#">Download ETc Excel Report</a></div>
+<div class="card"><h2>Irrigation Forecast</h2><div class="table-wrapper"><table><thead><tr><th>Date</th><th>Crop Day</th><th>Growth Stage</th><th>Root Depth (m)</th><th>Kc</th><th>HS ETo</th><th>PM ETo</th><th>Selected ETo</th><th>HS ETc</th><th>PM ETc</th><th>Selected ETc</th><th>Tmax</th><th>Tmin</th><th>Rs</th><th>Pressure</th><th>Rainfall mm</th><th>Rainfall cm</th><th>Effective P mm</th><th>ETc mm</th><th>S₀ (start) mm</th><th>Sraw mm</th><th>Spwp (PWP) mm</th><th>Sfc (FC) mm</th><th>DF (Table)</th><th>DF (Adjusted)</th><th>S Threshold mm</th><th>S₁ (end) mm</th><th>Gravity Drainage mm</th><th>Irrigation Required in mm</th></tr></thead><tbody id="etcBody"></tbody></table></div></div>
+<div class="card"><h2>ETc Dashboard</h2><div class="chart-grid">
+<div class="chart-card"><h3>Crop Root Depth</h3><div class="chart-wrap"><canvas id="rootDepthChart"></canvas></div></div>
+<div class="chart-card"><h3>Daily Kc</h3><div class="chart-wrap"><canvas id="kcChart"></canvas></div></div>
+<div class="chart-card"><h3>7-Day Soil Water Storage</h3><div class="chart-wrap"><canvas id="storageChart"></canvas></div></div>
+<div class="chart-card"><h3>Rainfall vs ETc and Irrigation Required</h3><div class="chart-wrap"><canvas id="rainfallEtcChart"></canvas></div></div>
+
+</div><div class="comparison-note">ETc is calculated independently for both ETo equations: ETc(HS) = Kc × ETo(HS) and ETc(PM) = Kc × ETo(PM). The selected method determines the primary ETc value. Crop Kc values are loaded directly from Crop_Data_Self.xlsx, sheet RD_Df_Kc.</div></div>
+
+
+</div>
+
+<script>
+const charts={};
+const $=id=>document.getElementById(id);
+function localISODate(d){const o=d.getTimezoneOffset();return new Date(d.getTime()-o*60000).toISOString().split('T')[0]}
+const todayString=localISODate(new Date());
+$('startDate').value=todayString;$('startDate').min=todayString;$('sowingDate').value=todayString;$('sowingDate').max=todayString;$('etcStartDate').value=todayString;
+$('method').addEventListener('change',updateMethodNote);
+function toggleLocationInputs(){const mode=$('locationMode').value;$('locationNameBox').classList.toggle('hidden',mode!=='name');$('coordinatesBox').classList.toggle('hidden',mode!=='coordinates')}toggleLocationInputs();
+function updateMethodNote(){$('methodNote').textContent=$('method').value==='hargreaves-samani'?'Hargreaves–Samani uses Tmax, Tmin, latitude and extraterrestrial radiation.':'FAO-56 Penman–Monteith uses Tmax/Tmin, humidity and wind from the weather forecast. Atmospheric pressure is calculated from location elevation, and Rs is calculated from Tmax/Tmin using K_Rs.'}updateMethodNote();
+function fmt(v){return v===null||v===undefined?'—':Number(v).toFixed(3)}
+function summaryText(s){return s?`${fmt(s.average)} mm/day`: '—'}
+function showStatus(id,msg,type){$(id).textContent=msg;$(id).className='status '+type}
+function destroyChart(id){if(charts[id]){charts[id].destroy();delete charts[id]}}
+function makeLine(id,labels,datasets,yTitle){destroyChart(id);charts[id]=new Chart($(id),{type:'line',data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top'}},scales:{y:{title:{display:true,text:yTitle}},x:{title:{display:true,text:'Date'}}}}})}
+function makeBar(id,labels,datasets,yTitle){destroyChart(id);charts[id]=new Chart($(id),{type:'bar',data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top'}},scales:{y:{beginAtZero:true,title:{display:true,text:yTitle}},x:{title:{display:true,text:'Date'}}}}})}
+function makeRainfallEtc(id,labels,rainfall,etc,irrigation){destroyChart(id);charts[id]=new Chart($(id),{type:'bar',data:{labels,datasets:[ds('Rainfall',rainfall),ds('Irrigation Required',irrigation)]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top'}},scales:{y:{beginAtZero:true,title:{display:true,text:'Water Depth (mm/day)'}},x:{title:{display:true,text:'Date'}}}}});const chart=charts[id];chart.config.type='bar';chart.data.datasets[0].type='line';chart.data.datasets[1].type='bar';chart.data.datasets.push(ds('ETc',etc,[],'#f2c94c'));chart.data.datasets[2].type='line';chart.update();}
+function ds(label,data,dash=[],color=null){const o={label,data,borderWidth:2,pointRadius:3,tension:.25,borderDash:dash};if(color){o.borderColor=color;o.backgroundColor=color}return o}
+async function loadCrops(){try{const r=await fetch('/crops'),d=await r.json();$('crop').innerHTML='';d.crops.forEach(c=>{const o=document.createElement('option');o.value=c.name;o.textContent=c.name;o.dataset.kcini=c.kc_ini??'—';o.dataset.kcmid=c.kc_mid??'—';o.dataset.kcend=c.kc_end??'—';o.dataset.stages=[c.lini,c.ldev,c.lmid,c.lend].map(v=>v??'—').join(' / ');o.dataset.root=c.root_depth_m??'—';$('crop').appendChild(o)});updateCropInfo()}catch(e){$('cropInfo').textContent='Could not load the Crop_Data_Self.xlsx / RD_Df_Kc crop catalog.'}}
+function updateCropInfo(){const s=$('crop');if(!s.value)return;const c=s.options[s.selectedIndex]?.dataset||{};$('cropInfo').innerHTML='Selected crop: <strong>'+s.value+'</strong> · Kc ini: '+(c.kcini||'—')+' · Kc mid: '+(c.kcmid||'—')+' · Kc end: '+(c.kcend||'—')+' · Stage days: '+(c.stages||'—')+' · Avg Max Root Depth: '+(c.root||'—')+' m · Source: Crop_Data_Self.xlsx / RD_Df_Kc';}
+$('crop').addEventListener('change',updateCropInfo);loadCrops();
+async function loadSoils(){try{const r=await fetch('/soils'),d=await r.json();$('soilType').innerHTML='<option value="">Select soil type</option>';d.soils.forEach(s=>{const o=document.createElement('option');o.value=s.soil_type;o.textContent=`${s.soil_type} — FC ${s.fc_percent}% | PWP ${s.pwp_percent}%`;$('soilType').appendChild(o)})}catch(e){showStatus('etcStatus','Could not load thetaFC_WP.xlsx soil properties.','error')}}loadSoils();
+
+async function runForecast(){
+const mode=$('locationMode').value,startDate=$('startDate').value,method=$('method').value,rsArea=$('rsArea').value;
+if(!startDate)return showStatus('status','Please select a date.','error');
+let location='',lat='',lon='';
+if(mode==='name'){location=$('location').value.trim();if(!location)return showStatus('status','Please enter a location name.','error');}
+else{lat=$('latitude').value.trim();lon=$('longitude').value.trim();if(!lat||!lon)return showStatus('status','Please enter both latitude and longitude.','error');}
+$('runButton').disabled=true;$('runButton').textContent='Calculating...';
+try{
+const params=new URLSearchParams({start_date:startDate,method,rs_area:rsArea});
+if(mode==='name')params.set('location',location);else{params.set('latitude',lat);params.set('longitude',lon);}
+const r=await fetch('/forecast?'+params);const d=await r.json();if(!r.ok)throw Error(d.detail||'Forecast request failed.');
+$('resolvedLocation').textContent=`${d.resolved_location}${d.country?', '+d.country:''}`;
+$('coordinates').textContent=`${Number(d.latitude).toFixed(5)}, ${Number(d.longitude).toFixed(5)}`;
+$('elevation').textContent=`${Number(d.elevation_m).toFixed(1)} m`;$('country').textContent=d.country||'—';$('timezone').textContent=d.timezone||'—';$('etoBadge').textContent=d.method;
+const s=d.summary.selected;$('rainTotal').textContent=fmt(d.forecast.reduce((a,x)=>a+x.rainfall_mm,0))+' mm';$('rainAvg').textContent=fmt(d.forecast.reduce((a,x)=>a+x.rainfall_mm,0)/d.forecast.length)+' mm/day';const rainMax=d.forecast.reduce((a,b)=>b.rainfall_mm>a.rainfall_mm?b:a,d.forecast[0]);$('rainMax').textContent=fmt(rainMax.rainfall_mm)+' mm';$('rainMaxDay').textContent=rainMax.date;$('etoAvg').textContent=summaryText(s);$('etoMax').textContent=fmt(s.maximum)+' mm/day';$('etoMin').textContent=fmt(s.minimum)+' mm/day';$('etoMaxDay').textContent=s.maximum_date||'—';$('etoMinDay').textContent=s.minimum_date||'—';$('etoTotal').textContent=fmt(s.total)+' mm';
+const body=$('forecastBody');body.innerHTML='';d.forecast.forEach(x=>{const tr=document.createElement('tr');tr.innerHTML=`<td>${x.date}</td><td>${x.day_of_year}</td><td>${x.tmax_c.toFixed(2)}</td><td>${x.tmin_c.toFixed(2)}</td><td>${x.tmean_c.toFixed(2)}</td><td>${x.rh_mean_pct.toFixed(1)}</td><td>${x.pm_actual_vapor_pressure_kpa.toFixed(4)}</td><td>${x.wind_speed_2m_m_s.toFixed(2)}</td><td>${x.solar_radiation_mj_m2_day.toFixed(2)}</td><td>${x.pressure_kpa.toFixed(3)}</td><td>${x.ra_mj_m2_day.toFixed(2)}</td><td>${x.hargreaves_samani_eto_mm_day.toFixed(3)}</td><td>${x.penman_monteith_eto_mm_day.toFixed(3)}</td><td><strong>${x.eto_mm_day.toFixed(3)}</strong></td><td>${x.rainfall_mm.toFixed(2)}</td><td>${x.rainfall_cm.toFixed(3)}</td>`;body.appendChild(tr)});
+const labels=d.forecast.map(x=>x.date);makeLine('etoComparisonChart',labels,[ds('Hargreaves–Samani',d.forecast.map(x=>x.hargreaves_samani_eto_mm_day)),ds('FAO-56 Penman–Monteith',d.forecast.map(x=>x.penman_monteith_eto_mm_day)),ds('Selected ETo',d.forecast.map(x=>x.eto_mm_day),[5,4])],'ETo (mm/day)');makeBar('rainfallChart',labels,[ds('Rainfall',d.forecast.map(x=>x.rainfall_mm))],'Rainfall (mm)');makeLine('rainfallEtoChart',labels,[ds('Rainfall',d.forecast.map(x=>x.rainfall_mm)),ds('Selected ETo',d.forecast.map(x=>x.eto_mm_day))],'Depth (mm/day)');makeLine('temperatureChart',labels,[ds('Tmax',d.forecast.map(x=>x.tmax_c)),ds('Tmin',d.forecast.map(x=>x.tmin_c))],'Temperature (°C)');
+$('downloadButton').href='/forecast/excel?'+params;$('resultCard').classList.remove('hidden');showStatus('status','ETo forecast calculated successfully. RHmean and ea are calculated from RHmax/RHmin; both ETo formulas are available for comparison.','success');window.scrollTo({top:$('resultCard').offsetTop-20,behavior:'smooth'});
+}catch(e){$('resultCard').classList.add('hidden');showStatus('status',e.message,'error')}finally{$('runButton').disabled=false;$('runButton').textContent='Execute ETo Forecast'}}
+
+async function runETc(){
+const mode=$('locationMode').value,location=mode==='name'?$('location').value.trim():'',lat=mode==='coordinates'?$('latitude').value.trim():'',lon=mode==='coordinates'?$('longitude').value.trim():'';
+const crop=$('crop').value,sow=$('sowingDate').value,start=$('etcStartDate').value,method=$('method').value,rsArea=$('rsArea').value,root=$('rootDepth').value,depths=$('sensorDepths').value,vmcs=$('vmc').value,soilType=$('soilType').value;
+if(mode==='name'&&!location)return showStatus('etcStatus','Please enter a location name.','error');if(mode==='coordinates'&&(!lat||!lon))return showStatus('etcStatus','Please enter both latitude and longitude.','error');if(!crop||!sow||!start)return showStatus('etcStatus','Enter crop, sowing date and ET forecast date.','error');if(!root||!depths||!vmcs)return showStatus('etcStatus','Enter root-zone depth, sensor depths and VMC values for soil-water storage.','error');if(!soilType)return showStatus('etcStatus','Select a soil type for FC/PWP and storage capacity.','error');if(sow>start)return showStatus('etcStatus','Sowing date cannot be after forecast date.','error');
+$('etcButton').disabled=true;$('etcButton').textContent='Calculating...';
+try{
+const p=new URLSearchParams({crop,sowing_date:sow,start_date:start,method,rs_area:rsArea,root_depth:root,sensor_depths:depths,vmc:vmcs,soil_type:soilType});if(mode==='name')p.set('location',location);else{p.set('latitude',lat);p.set('longitude',lon);}
+const r=await fetch('/etc?'+p),d=await r.json();if(!r.ok)throw Error(d.detail||'ETc request failed.');
+$('etcLocation').textContent=`${d.resolved_location}${d.country?', '+d.country:''}`;$('etcCoordinates').textContent=`${Number(d.latitude).toFixed(5)}, ${Number(d.longitude).toFixed(5)}`;$('etcElevation').textContent=`${Number(d.elevation_m).toFixed(1)} m`;$('etcCrop').textContent=d.crop;$('etcSowing').textContent=d.sowing_date;$('etcStart').textContent=d.forecast_start_date;$('etcMethod').textContent=d.method;$('etcMaxRoot').textContent=d.crop_profile.root_depth_m===null||d.crop_profile.root_depth_m===undefined?'—':Number(d.crop_profile.root_depth_m).toFixed(3)+' m';$('etcKcSource').textContent=d.kc_source||'Crop_Data_Self.xlsx / RD_Df_Kc';$('etcCountry').textContent=d.country||'—';$('etcTimezone').textContent=d.timezone||'—';$('etcBadge').textContent=d.method;
+const s=d.summary.selected;$('etcAvg').textContent=summaryText(s);$('etcMax').textContent=fmt(s.maximum)+' mm/day';$('etcMin').textContent=fmt(s.minimum)+' mm/day';$('etcMaxDay').textContent=s.maximum_date||'—';$('etcMinDay').textContent=s.minimum_date||'—';$('etcTotal').textContent=fmt(s.total)+' mm';
+if(d.storage&&d.storage.enabled){$('storageSummary').classList.remove('hidden');$('storageSoil').textContent=d.storage.soil_type||'—';$('storageFC').textContent=fmt(Number(d.storage.fc)*100)+' %';$('storagePWP').textContent=fmt(Number(d.storage.pwp)*100)+' %';$('storageInitial').textContent=fmt(d.storage.initial_storage_mm)+' mm';$('storageFinal').textContent=fmt(d.storage.selected_final_storage_mm)+' mm';$('storageDelta').textContent=fmt(d.storage.selected_total_delta_storage_mm)+' mm';$('storageRoot').textContent=fmt(d.storage.initial_storage_root_depth_cm===undefined?d.storage.root_depth_cm:d.storage.initial_storage_root_depth_cm)+' cm';$('storageSfc').textContent=fmt(Math.max(...d.forecast.map(x=>x.sfc_mm||0)))+' mm';$('storageSpwp').textContent=fmt(Math.min(...d.forecast.map(x=>x.spwp_mm||0)))+' mm';$('storageDF').textContent=Number(d.storage.depletion_fraction_table22||d.storage.depletion_fraction||d.crop_profile.depletion_fraction||0).toFixed(3);$('storageDFAdjusted').textContent=d.forecast.length?Number(d.forecast[0].depletion_fraction_adjusted||d.forecast[0].depletion_fraction||0).toFixed(3)+' → daily':'';$('storageSmin').textContent=fmt(Math.min(...d.forecast.map(x=>x.smin_mm||0)))+' mm';$('storageExcess').textContent=fmt(d.storage.selected_total_excess_mm)+' mm';$('storageDeficit').textContent=fmt(d.storage.selected_total_deficit_mm)+' mm';$('storageCapacityAdjustment').textContent=`${Number(d.storage.selected_total_capacity_adjustment_mm||0).toFixed(3)} mm`;}else{$('storageSummary').classList.add('hidden');}
+const body=$('etcBody');body.innerHTML='';d.forecast.forEach(x=>{const tr=document.createElement('tr');tr.innerHTML=`<td>${x.date}</td><td>${x.crop_day}</td><td>${x.growth_stage}</td><td>${x.daily_root_depth_m===null||x.daily_root_depth_m===undefined?'—':x.daily_root_depth_m.toFixed(3)}</td><td>${x.kc===null?'—':x.kc.toFixed(3)}</td><td>${x.hargreaves_samani_eto_mm_day.toFixed(3)}</td><td>${x.penman_monteith_eto_mm_day.toFixed(3)}</td><td>${x.eto_mm_day.toFixed(3)}</td><td>${x.etc_hs_mm_day===null?'—':x.etc_hs_mm_day.toFixed(3)}</td><td>${x.etc_pm_mm_day===null?'—':x.etc_pm_mm_day.toFixed(3)}</td><td>${x.etc_mm_day===null?'—':x.etc_mm_day.toFixed(3)}</td><td>${x.tmax_c.toFixed(2)}</td><td>${x.tmin_c.toFixed(2)}</td><td>${x.solar_radiation_mj_m2_day.toFixed(2)}</td><td>${x.pressure_kpa.toFixed(3)}</td><td>${x.rainfall_mm.toFixed(2)}</td><td>${x.rainfall_cm.toFixed(3)}</td><td>${x.effective_rainfall_mm===undefined?'—':x.effective_rainfall_mm.toFixed(3)}</td><td>${x.etc_mm_day===null||x.etc_mm_day===undefined?'—':x.etc_mm_day.toFixed(3)}</td><td>${x.storage_initial_mm===undefined?'—':x.storage_initial_mm.toFixed(3)}</td><td>${x.storage_raw_mm===undefined?'—':x.storage_raw_mm.toFixed(3)}</td><td>${x.spwp_mm===undefined?'—':x.spwp_mm.toFixed(3)}</td><td>${x.sfc_mm===undefined?'—':x.sfc_mm.toFixed(3)}</td><td>${x.depletion_fraction_table22===undefined?'—':x.depletion_fraction_table22.toFixed(3)}</td><td>${x.depletion_fraction_adjusted===undefined?(x.depletion_fraction===undefined?'—':x.depletion_fraction.toFixed(3)):x.depletion_fraction_adjusted.toFixed(3)}</td><td>${x.smin_mm===undefined?'—':x.smin_mm.toFixed(3)}</td><td>${x.storage_final_mm===undefined?'—':x.storage_final_mm.toFixed(3)}</td><td>${x.excess_water_mm===undefined?'—':x.excess_water_mm.toFixed(3)}</td><td>${x.soil_water_deficit_mm===undefined?'—':x.soil_water_deficit_mm.toFixed(3)}</td>`;body.appendChild(tr)});
+const labels=d.forecast.map(x=>x.date);makeLine('kcChart',labels,[ds('Kc',d.forecast.map(x=>x.kc))],'Kc');makeLine('rootDepthChart',labels,[ds('Root Depth',d.forecast.map(x=>x.daily_root_depth_m))],'Root Depth (m)');if(d.storage&&d.storage.enabled){makeLine('storageChart',labels,[ds('Storage',d.forecast.map(x=>x.storage_final_mm),[],'#e53935'),ds('Sfc (Field Capacity)',d.forecast.map(x=>x.sfc_mm),[2,2],'#f2c94c'),ds('Spwp (PWP)',d.forecast.map(x=>x.spwp_mm),[2,2],'#1976d2'),ds('S Threshold',d.forecast.map(x=>x.smin_mm),[6,2],'#2e7d32')],'Storage (mm)');}makeRainfallEtc('rainfallEtcChart',labels,d.forecast.map(x=>x.rainfall_mm),d.forecast.map(x=>x.etc_mm_day),d.forecast.map(x=>x.soil_water_deficit_mm));
+p.set('location_mode',mode);$('etcDownload').href='/etc/excel?'+p;$('etcCard').classList.remove('hidden');showStatus('etcStatus','ETc and soil-water balance forecast calculated successfully.','success');window.scrollTo({top:$('etcCard').offsetTop-20,behavior:'smooth'});
+}catch(e){$('etcCard').classList.add('hidden');showStatus('etcStatus',e.message,'error')}finally{$('etcButton').disabled=false;$('etcButton').textContent='Execute ETc Forecast'}}
+</script></body></html>
